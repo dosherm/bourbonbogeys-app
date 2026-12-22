@@ -3,7 +3,7 @@
 import * as store from './store.js?v=1';
 import { fontLink, esc, pageHtml, pageVars, tripDates } from './page.js?v=1';
 import { KINDS, PictureProblem, preparePicture } from './picture.js?v=1';
-import { emptyHouse, formToTripInfo, tripInfoToForm, tripSchedule } from './tripInfo.js?v=1';
+import { emptyHouse, emptyPlace, formToTripInfo, tripInfoToForm, tripSchedule } from './tripInfo.js?v=1';
 import { fingerprint, formToTripPage, lookOf, SECTIONS, themeOf, THEMES, tripPageToForm } from './tripPage.js?v=1';
 
 const $ = id => document.getElementById(id);
@@ -90,10 +90,15 @@ const PANELS = {
     ${field(`info.housing.${i}.mapUrl`, 'Map link', { type: 'web', placeholder: 'Only if the address isn\'t enough' })}
     ${field(`info.housing.${i}.notes`, 'Notes', { type: 'long' })}`, `info.housing.${i}`)).join('')}
     <button type="button" class="add" data-add="house">+ Add a house</button>`],
+  places: ['Places', () => `${fromApp('Restaurants, or anywhere else players need to get to. They show in the app under More › Addresses.')}${form.info.places.map((p, i) => item(p.name.trim() || `Place ${i + 1}`, `
+    ${field(`info.places.${i}.name`, 'Name', { placeholder: 'The restaurant\'s name' })}
+    ${field(`info.places.${i}.address`, 'Address', { placeholder: 'Street and town, for directions' })}
+    ${field(`info.places.${i}.notes`, 'Notes', { type: 'long', placeholder: 'Thursday dinner, 7:00' })}`, `info.places.${i}`)).join('')}
+    <button type="button" class="add" data-add="place">+ Add a place</button>`],
 };
 /** The drawer a field is in */
 const panelOf = path => (/^page\.(look|logoUrl|photoUrl)/.test(path) ? 'design' : /^info\.days/.test(path) ? 'courses'
-  : /^page\.formats/.test(path) ? 'formats' : /^page\.rules/.test(path) ? 'rules' : /^info\.housing/.test(path) ? 'housing' : 'top');
+  : /^page\.formats/.test(path) ? 'formats' : /^page\.rules/.test(path) ? 'rules' : /^info\.housing/.test(path) ? 'housing' : /^info\.places/.test(path) ? 'places' : 'top');
 
 function drawForm() {
   $('drawer').hidden = !panel;
@@ -145,9 +150,9 @@ $('form').addEventListener('input', e => {
     e.target.removeAttribute('aria-invalid');
     $(`f-${path}-e`).textContent = '';
   }
-  // Keep a rule's or house's heading in step with its name
-  const named = /^(page\.rules|info\.housing)\.(\d+)\.(title|name)$/.exec(path);
-  if (named) e.target.closest('.item').querySelector('h3').textContent = e.target.value.trim() || `${named[3] === 'title' ? 'Rule' : 'House'} ${Number(named[2]) + 1}`;
+  // Keep a rule's, house's or place's heading in step with its name
+  const named = /^(page\.rules|info\.housing|info\.places)\.(\d+)\.(title|name)$/.exec(path);
+  if (named) e.target.closest('.item').querySelector('h3').textContent = e.target.value.trim() || `${{ 'page.rules': 'Rule', 'info.housing': 'House', 'info.places': 'Place' }[named[1]]} ${Number(named[2]) + 1}`;
   refresh();
 });
 async function upload(key, file) {
@@ -205,6 +210,7 @@ $('form').addEventListener('click', e => {
   let focus;
   if (add === 'rule') focus = `f-page.rules.${form.page.rules.push({ title: '', text: '' }) - 1}.title`;
   if (add === 'house') focus = `f-info.housing.${form.info.housing.push(emptyHouse()) - 1}.name`;
+  if (add === 'place') focus = `f-info.places.${form.info.places.push(emptyPlace()) - 1}.name`;
   if (remove) {
     const [where, i] = [remove.replace(/\.\d+$/, ''), Number(remove.split('.').pop())];
     const { was, ...typed } = at(form, remove);

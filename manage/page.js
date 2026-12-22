@@ -3,7 +3,7 @@
  * editor's preview and (later) the public pages draw exactly the same thing.
  * Everything typed by a person goes through esc().
  */
-import { tripHousing, tripSchedule } from './tripInfo.js?v=1';
+import { tripHousing, tripPlaces, tripSchedule } from './tripInfo.js?v=1';
 import { lookOf, SECTIONS } from './tripPage.js?v=1';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -195,7 +195,7 @@ const snow = () => `<div class="snow" aria-hidden="true">${Array.from({ length: 
 
 // ---- The page ----
 const HOUSE_LOGO = 'bourbon-bogeys.svg';
-const TITLES = { schedule: 'The Schedule', courses: 'The Courses', field: 'The Field', formats: 'Formats', rules: 'Rules', housing: 'Housing' };
+const TITLES = { schedule: 'The Schedule', courses: 'The Courses', field: 'The Field', formats: 'Formats', rules: 'Rules', housing: 'Housing', places: 'Places' };
 const WORDS = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
 const count = (n, one) => (n ? `${WORDS[n] || n} ${one}${n === 1 ? '' : 's'}` : '');
 const link = (url, label) => `<a class="more" href="${esc(url)}" target="_blank" rel="noopener">${label}</a>`;
@@ -275,6 +275,15 @@ function sections({ trip, rounds, games, players, tripInfo, tripPage }, days, co
       body: `<div class="houses">${houses.map(h => `<div class="house"><h3>${esc(h.name)}</h3>${el('where', h.location)}${RULE}
         ${h.host ? `<p class="host"><small>Host</small> ${esc(h.host)}</p>` : ''}${h.address ? `<p>${esc(h.address)}</p>` : ''}${richText(h.notes)}
         ${h.mapUrl ? link(h.mapUrl, 'Directions') : ''}</div>`).join('')}</div>`,
+    };
+  }
+
+  const places = tripPlaces(tripInfo);
+  if (places.length) {
+    out.places = {
+      eyebrow: 'Where we eat, and more',
+      body: `<div class="houses">${places.map(p => `<div class="house"><h3>${esc(p.name)}</h3>${RULE}${p.address ? `<p>${esc(p.address)}</p>` : ''}${richText(p.notes)}
+        ${p.mapUrl ? link(p.mapUrl, 'Directions') : ''}</div>`).join('')}</div>`,
     };
   }
   return out;

@@ -77,9 +77,10 @@ const trip = {
 test('the page: sections with something in them, in order, and only those', () => {
   const ids = html => [...html.matchAll(/<section id="(\w+)"/g)].map(m => m[1]);
   assert.deepEqual(ids(pageHtml(trip)), ['schedule', 'courses', 'field']);
-  const full = { ...trip, tripInfo: { housing: [{ name: 'H' }], days: { 1: { about: 'Nice' } } }, tripPage: { formats: { 2: { title: 'F' } }, rules: [{ title: 'R' }], hidden: ['field'] } };
+  const full = { ...trip, tripInfo: { housing: [{ name: 'H' }], places: [{ name: 'Grill', address: '1 Main St' }, { address: 'no name' }], days: { 1: { about: 'Nice' } } }, tripPage: { formats: { 2: { title: 'F' } }, rules: [{ title: 'R' }], hidden: ['field'] } };
   const html = pageHtml(full);
-  assert.deepEqual(ids(html), ['schedule', 'courses', 'formats', 'rules', 'housing']);
+  assert.deepEqual(ids(html), ['schedule', 'courses', 'formats', 'rules', 'housing', 'places']);
+  assert.ok(html.includes('destination=1%20Main%20St'), 'a place has directions');
   assert.ok(!html.includes('href="#field"'), 'no link to a hidden section');
   assert.equal(html.match(/<h3>Colony<\/h3>/g).length, 1, 'one card for a course played twice');
   assert.ok(html.includes('Days 1 &amp; 2'));
@@ -90,7 +91,7 @@ test('the page: sections with something in them, in order, and only those', () =
 test('while editing: every section can be opened, and none of that is in the real page', () => {
   const page = { ...trip, tripPage: { hidden: ['field'] } };
   const ids = [...new Set([...pageHtml(page, { editing: true }).matchAll(/data-edit="(\w+)"/g)].map(m => m[1]))].sort();
-  assert.deepEqual(ids, ['courses', 'field', 'formats', 'housing', 'rules', 'schedule', 'top']);
+  assert.deepEqual(ids, ['courses', 'field', 'formats', 'housing', 'places', 'rules', 'schedule', 'top']);
   assert.ok(!/data-edit|<button/.test(pageHtml(page)));
 });
 test('nothing typed can add HTML or a script link to the page', () => {
@@ -98,7 +99,7 @@ test('nothing typed can add HTML or a script link to the page', () => {
   const bad = '"><script>x</script>';
   const html = pageHtml({
     trip: { name: bad }, rounds: [{ id: 'r', roundNumber: 1, clubName: bad, groups: [] }], games: [], players: [{ firstName: bad }],
-    tripInfo: { intro: bad, days: { 1: { about: bad, location: bad, scorecardUrl: 'javascript:alert(1)' } }, housing: [{ name: bad, host: bad, address: bad, notes: bad, mapUrl: 'javascript:alert(1)' }] },
+    tripInfo: { intro: bad, days: { 1: { about: bad, location: bad, scorecardUrl: 'javascript:alert(1)' } }, housing: [{ name: bad, host: bad, address: bad, notes: bad, mapUrl: 'javascript:alert(1)' }], places: [{ name: bad, address: bad, notes: bad }] },
     tripPage: { look: { theme: id }, tagline: bad, place: bad, logoUrl: 'javascript:alert(1)', formats: { 1: { title: bad, text: bad } }, rules: [{ title: bad, text: bad }] },
   });
   assert.ok(!html.includes('<script'));
