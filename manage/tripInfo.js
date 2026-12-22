@@ -16,6 +16,7 @@
  *       scorecardUrl?: string,              // the club's scorecard (PDF or page)
  *     } },
  *     housing?: [{ name, location?, host?, address?, mapUrl?, notes? }],
+ *     places?: [{ name, address?, notes? }], // restaurants and anywhere else worth directions
  *   }
  *
  * Every part is optional: a trip with no tripInfo still gets its schedule.
@@ -77,6 +78,16 @@ export function tripHousing(tripInfo) {
     }));
 }
 
+/** Restaurants and other places, leaving out entries without a name */
+export function tripPlaces(tripInfo) {
+  return (tripInfo?.places || []).filter(p => p && p.name).map(p => ({
+    name: p.name,
+    address: p.address || '',
+    notes: p.notes || '',
+    mapUrl: p.address ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(p.address)}` : null,
+  }));
+}
+
 /** Check a tripInfo object before saving it; returns a list of problems (empty = fine) */
 export function tripInfoProblems(tripInfo, roundNumbers = []) {
   const problems = [];
@@ -90,6 +101,7 @@ export function tripInfoProblems(tripInfo, roundNumbers = []) {
     if (!h?.name) problems.push(`housing[${i}] has no name`);
     if (h?.mapUrl && !httpUrl(h.mapUrl)) problems.push(`housing[${i}].mapUrl is not a web address`);
   });
+  (tripInfo.places || []).forEach((p, i) => { if (!p?.name) problems.push(`places[${i}] has no name`); });
   return problems;
 }
 
@@ -97,6 +109,7 @@ export function tripInfoProblems(tripInfo, roundNumbers = []) {
 
 const DAY_FIELDS = ['location', 'about', 'scorecardUrl'];
 const HOUSE_FIELDS = ['name', 'location', 'host', 'address', 'mapUrl', 'notes'];
+const PLACE_FIELDS = ['name', 'address', 'notes'];
 const text = v => (v == null ? '' : String(v));
 
 /** Copy `old`, with each field set to its trimmed text, or removed when it's empty */
@@ -121,6 +134,9 @@ export function cleanWebAddress(value) {
 /** An empty house for the form */
 export const emptyHouse = () => ({ name: '', location: '', host: '', address: '', mapUrl: '', notes: '' });
 
+/** An empty restaurant or other place for the form */
+export const emptyPlace = () => ({ name: '', address: '', notes: '' });
+
 /**
  * What the form shows: every field as text, with an entry for each of the trip's days.
  * @param {any} tripInfo - tournament.tripInfo (or nothing)
@@ -134,13 +150,14 @@ export function tripInfoToForm(tripInfo, dayNumbers) {
     days: Object.fromEntries(dayNumbers.map(n => [String(n), pick(tripInfo?.days?.[String(n)], DAY_FIELDS)])),
     // `was` is the saved house this came from, so anything else saved on it is kept
     housing: (tripInfo?.housing || []).filter(Boolean).map(h => ({ ...pick(h, HOUSE_FIELDS), was: h })),
+    places: (tripInfo?.places || []).filter(Boolean).map(p => ({ ...pick(p, PLACE_FIELDS), was: p })),
   };
 }
 
-const blankHouse = h => HOUSE_FIELDS.every(f => !text(h[f]).trim());
+const isBlank = (entry, fields) => fields.every(f => !text(entry[f]).trim());
 
 /**
- * What to save from the form, and what's wrong with it. Empty fields, days and houses are
+ * What to save from the form, and what's wrong with it. Empty fields, days, houses and places are
  * left out; anything saved that the form doesn't show (such as a day no longer in the trip) is kept.
  * @param {any} form - from tripInfoToForm, edited
  * @param {any} saved - the tripInfo it started from
@@ -169,12 +186,21 @@ export function formToTripInfo(form, saved) {
 
   const housing = [];
   form.housing.forEach((h, i) => {
-    if (blankHouse(h)) return;
+    if (isBlank(h, HOUSE_FIELDS)) return;
     if (!text(h.name).trim()) errors[`housing.${i}.name`] = 'Give the house a name, or remove it';
     housing.push(withFields(h.was, HOUSE_FIELDS, { ...h, mapUrl: address(h.mapUrl, `housing.${i}.mapUrl`) }));
   });
   if (housing.length) info.housing = housing;
   else delete info.housing;
+
+  const places = [];
+  form.places.forEach((p, i) => {
+    if (isBlank(p, PLACE_FIELDS)) return;
+    if (!text(p.name).trim()) errors[`places.${i}.name`] = 'Give the place a name, or remove it';
+    places.push(withFields(p.was, PLACE_FIELDS, p));
+  });
+  if (places.length) info.places = places;
+  else delete info.places;
 
   return { tripInfo: Object.keys(info).length ? info : null, errors };
 }
@@ -183,9 +209,11 @@ export function formToTripInfo(form, saved) {
 export function tripInfoSummary(tripInfo, dayNumbers) {
   const described = dayNumbers.filter(n => text(tripInfo?.days?.[String(n)]?.about).trim()).length;
   const houses = tripHousing(tripInfo).length;
+  const places = tripPlaces(tripInfo).length;
   return [
     described && `${described} of ${dayNumbers.length} courses described`,
     houses && `${houses} house${houses === 1 ? '' : 's'}`,
+    places && `${places} place${places === 1 ? '' : 's'}`,
     tripWebsite(tripInfo) && 'website',
   ].filter(Boolean).join(' · ') || 'Add course notes, housing and the trip website';
 }

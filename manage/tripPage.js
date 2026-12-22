@@ -22,6 +22,7 @@ export const SECTIONS = [
   { id: 'formats', name: 'Formats' },
   { id: 'rules', name: 'Rules' },
   { id: 'housing', name: 'Housing' },
+  { id: 'places', name: 'Places' },
 ];
 /** Complete designs, each with the colors it starts from. The first is the default. */
 export const THEMES = [
