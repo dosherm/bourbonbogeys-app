@@ -16,13 +16,13 @@ import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/
 import {
   FLIGHTS, FORMATS, teamMembers, perFlight, totalPicks, isComplete, teamOnClock, takenIds,
   pickProblem,
-} from './draftLogic.js?v=1564c96bae';
+} from './draftLogic.js?v=bbf957b7bf';
 import {
   COUNTDOWN_MS, newSeed, rounds, currentRound, runScore, teamScore, waitingOn, standings, nextTie, isSettled, boardRows,
   officialShots, checking,
-} from './shootout.js?v=1564c96bae';
-import { now, syncClock } from './clock.js?v=1564c96bae';
-import { playReplay } from './replay.js?v=1564c96bae';
+} from './shootout.js?v=bbf957b7bf';
+import { now, syncClock } from './clock.js?v=bbf957b7bf';
+import { playReplay } from './replay.js?v=bbf957b7bf';
 
 // The Firebase web key is public by design; access is controlled by firestore.rules.
 const app = initializeApp({
@@ -42,8 +42,7 @@ const TRIP_ID = new URLSearchParams(location.search).get('t') || NAPLES_TOURNAME
 // The player the app says this is (More › Team Draft passes it), so a captain goes straight to their game
 const ME = new URLSearchParams(location.search).get('p');
 
-// The organizer's account (as firestore.rules), or this trip's backup organizer
-// (tripSetup/{trip}.backupOrganizer, which only they and the organizer can read).
+// The super admin (as firestore.rules), or one of this trip's admins (tripAdmins/{uid}.trips).
 // Used here only to show the controls; the rules and the server do the checking.
 const ADMIN_UID = 'GknZy04hB2V8xQdnMmKqy2x24Qu2';
 
@@ -83,12 +82,12 @@ $('toastClose').addEventListener('click', () => show($('toast'), false));
 
 // ---------- Auth ----------
 
-async function isBackupOrganizer(user) {
+async function runsThisTrip(user) {
   try {
-    const setup = (await getDoc(doc(db, 'tripSetup', TRIP_ID))).data();
-    return setup?.backupOrganizer?.uid === user.uid;
-  } catch {
-    return false; // anyone else can't read the trip's setup
+    return ((await getDoc(doc(db, 'tripAdmins', user.uid))).data()?.trips || []).includes(TRIP_ID);
+  } catch (error) {
+    console.warn('Could not read which trips this account runs:', error);
+    return false;
   }
 }
 
@@ -97,7 +96,7 @@ onAuthStateChanged(auth, async user => {
     signInAnonymously(auth).catch(fail);
     return;
   }
-  isAdmin = !user.isAnonymous && (user.uid === ADMIN_UID || await isBackupOrganizer(user));
+  isAdmin = !user.isAnonymous && (user.uid === ADMIN_UID || await runsThisTrip(user));
   uid = user.uid;
   $('adminButton').textContent = isAdmin ? 'Sign out' : 'Run draft';
   $('adminWho').textContent = isAdmin ? `Signed in as ${user.email}` : '';

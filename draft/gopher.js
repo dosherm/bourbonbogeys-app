@@ -10,8 +10,8 @@ import {
 import {
   GAME_MS, PRACTICE_SEED, makeSchedule, rounds, currentRound, runScore, teamScore, inRound, waitingOn, boardRows,
   gopherAt, tapCounts, scoreTaps, packTaps, officialShots, checking,
-} from './shootout.js?v=1564c96bae';
-import { now, syncClock } from './clock.js?v=1564c96bae';
+} from './shootout.js?v=bbf957b7bf';
+import { now, syncClock } from './clock.js?v=bbf957b7bf';
 
 const app = initializeApp({
   apiKey: 'AIzaSyCkj6gYcGJmZrDELoFV8o7OW3_5YSmY2z0',

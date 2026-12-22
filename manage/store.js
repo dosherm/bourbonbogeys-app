@@ -21,21 +21,34 @@ const db = getFirestore(app);
 const files = getStorage(app);
 files.maxUploadRetryTime = 30000; // give up and say so, rather than hang for ten minutes
 
-// The organizer's account, as firestore.rules isAdmin(). Only decides what this
-// page shows; the rules do the checking.
+// The super admin, who runs every trip. Trip admins run the trips in tripAdmins/{uid}.
+// Both only decide what this page shows; firestore.rules and storage.rules check.
 const ADMIN_UID = 'GknZy04hB2V8xQdnMmKqy2x24Qu2';
 
-/** cb(null) signed out, or cb({ email, canEdit }) */
-export const watchUser = cb => onAuthStateChanged(auth, u => cb(u ? { email: u.email, canEdit: u.uid === ADMIN_UID } : null));
+/** The trips an account runs: 'all', or a list of ids ([] for none) */
+async function tripsOf(user) {
+  if (user.uid === ADMIN_UID) return 'all';
+  return (await getDoc(doc(db, 'tripAdmins', user.uid))).data()?.trips || [];
+}
+
+/** cb(null) signed out, or cb({ email, trips }), or cb({ email, error }) if their trips couldn't be read */
+export const watchUser = cb => onAuthStateChanged(auth, async u => {
+  if (!u) return cb(null);
+  let user;
+  try { user = { email: u.email, trips: await tripsOf(u) }; } catch (error) { user = { email: u.email, error }; }
+  if (auth.currentUser?.uid === u.uid) cb(user); // still them after the wait
+});
 export const signIn = (email, password) => signInWithEmailAndPassword(auth, email, password);
 export const leave = () => signOut(auth);
 
 const rows = snap => snap.docs.map(d => ({ ...d.data(), id: d.id }));
 
-/** Every trip, newest first */
-export async function listTrips() {
+/** The trips an account runs (watchUser's `trips`), newest first */
+export async function listTrips(trips) {
   const start = t => String(t.startDate || t.date || '');
-  return rows(await getDocs(collection(db, 'tournaments')))
+  const found = trips === 'all' ? rows(await getDocs(collection(db, 'tournaments')))
+    : (await Promise.all(trips.map(id => getDoc(doc(db, 'tournaments', id))))).filter(s => s.exists()).map(s => ({ ...s.data(), id: s.id }));
+  return found
     .map(t => ({ id: t.id, name: t.name || t.tournamentName || t.id, start: start(t).slice(0, 10) }))
     .sort((a, b) => b.start.localeCompare(a.start) || a.name.localeCompare(b.name));
 }

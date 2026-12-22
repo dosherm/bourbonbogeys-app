@@ -398,14 +398,18 @@ $('otherAccount').addEventListener('click', () => store.leave());
 
 store.watchUser(async user => {
   if (!user) return showScreen('signIn');
-  if (!user.canEdit) {
-    $('noAccessWho').textContent = `Signed in as ${user.email}. Only the organizer's account can edit trip pages for now.`;
+  if (user.error || !user.trips.length) {
+    if (user.error) console.error(user.error);
+    $('noAccessTitle').textContent = user.error ? "Couldn't load your trips" : 'No trips yet';
+    $('noAccessWho').textContent = user.error
+      ? `Signed in as ${user.email}, but your trips couldn't be loaded. Check your connection and reload the page.`
+      : `Signed in as ${user.email}. This account doesn't run any trips yet. Ask the organizer to add you to yours.`;
     return showScreen('noAccess');
   }
   if (form) return; // already editing
   showScreen('editor');
   try {
-    const trips = await store.listTrips();
+    const trips = await store.listTrips(user.trips);
     const asked = new URLSearchParams(location.search).get('t');
     const has = trips.some(t => t.id === asked);
     $('trip').innerHTML = `${has ? '' : '<option value="">Pick a trip…</option>'}${trips.map(t =>
