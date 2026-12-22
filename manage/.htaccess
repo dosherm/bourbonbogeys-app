@@ -1,0 +1,7 @@
+# Have browsers re-check these files on
+# each visit (cheap: an unchanged file comes back as 304 Not Modified).
+<IfModule mod_headers.c>
+  <FilesMatch "\.(html|js|css)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>

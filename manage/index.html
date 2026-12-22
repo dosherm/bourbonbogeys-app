@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#004729">
+  <title>Trip page editor · B&amp;B Golf</title>
+  <link rel="icon" href="/app/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="manage.css?v=1">
+</head>
+<body>
+  <div id="loading" class="center"><p>Loading…</p></div>
+
+  <main id="signIn" class="center" hidden>
+    <form id="signInForm" class="box">
+      <h1>Trip page editor</h1>
+      <p class="hint">Sign in with your organizer account.</p>
+      <label>Email<input id="email" type="email" autocomplete="username" required></label>
+      <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
+      <p class="error" id="signInError" role="alert"></p>
+      <button class="primary" id="signInButton">Sign in</button>
+    </form>
+  </main>
+
+  <main id="noAccess" class="center" hidden>
+    <div class="box">
+      <h1>This account can't edit trips</h1>
+      <p class="hint" id="noAccessWho"></p>
+      <button class="primary" id="otherAccount">Use another account</button>
+    </div>
+  </main>
+
+  <div id="editor" hidden>
+    <header class="bar">
+      <select id="trip" aria-label="Trip"></select>
+      <button class="plain" id="design">Design</button>
+      <span class="sizes" role="group" aria-label="Page size">
+        <button data-size="computer" aria-pressed="true">Computer</button><button data-size="phone" aria-pressed="false">Phone</button>
+      </span>
+      <span id="status" role="status"></span>
+      <button class="plain" id="signOut">Sign out</button>
+      <button class="primary" id="save" disabled>Save</button>
+    </header>
+    <div class="work" id="work">
+      <div class="stage" id="stage"><iframe id="frame" title="Trip page" sandbox="allow-same-origin"></iframe><p id="message" hidden></p></div>
+      <aside id="drawer" aria-labelledby="drawerTitle" hidden>
+        <div class="drawerHead"><h2 id="drawerTitle"></h2><button class="plain" id="done">Done</button></div>
+        <form id="form" novalidate autocomplete="off"></form>
+      </aside>
+    </div>
+  </div>
+  <script type="module" src="manage.js?v=1"></script>
+</body>
+</html>
