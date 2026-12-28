@@ -16,13 +16,13 @@ import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/
 import {
   FLIGHTS, FORMATS, teamMembers, perFlight, totalPicks, isComplete, teamOnClock, takenIds,
   pickProblem,
-} from './draftLogic.js?v=bbf957b7bf';
+} from './draftLogic.js?v=0a5d28cb99';
 import {
   COUNTDOWN_MS, newSeed, rounds, currentRound, runScore, teamScore, waitingOn, standings, nextTie, isSettled, boardRows,
   officialShots, checking,
-} from './shootout.js?v=bbf957b7bf';
-import { now, syncClock } from './clock.js?v=bbf957b7bf';
-import { playReplay } from './replay.js?v=bbf957b7bf';
+} from './shootout.js?v=0a5d28cb99';
+import { now, syncClock } from './clock.js?v=0a5d28cb99';
+import { playReplay } from './replay.js?v=0a5d28cb99';
 
 // The Firebase web key is public by design; access is controlled by firestore.rules.
 const app = initializeApp({
@@ -314,12 +314,17 @@ function renderShootout(d) {
 
   // A captain who came from the app (?p=) gets a button with their name; it tells the game who they are
   const me = ME && d.teams.some(t => t.captainIds.includes(ME)) ? ME : null;
+  // Anyone else is only watching: no way into the game from here. The organizer keeps the
+  // address, for a captain without the app
+  const plays = isAdmin || !!me || myCaptains(d).length > 0;
+  show($('gopherLink').closest('.gopherLink'), plays);
   const link = new URL(`gopher.html?draft=${d.id}&t=${d.tournamentId}${me ? `&p=${me}` : ''}`, location.href).href;
   $('gopherLink').href = link;
   $('gopherLink').textContent = me ? `🐹 ${capName(me)}: play Whack-a-Gopher` : '🐹 Captains: play Whack-a-Gopher';
   $('gopherAddress').textContent = `On another phone: ${link.replace(/^https?:\/\//, '').replace(/\?.*$/, '')}`; // short to type; it opens the newest shootout
   $('shootoutHelp').textContent = r < 0
-    ? 'Each captain picks their name on their phone and gets one practice run. When everyone is ready, Go starts the real round on every phone at once.'
+    ? (plays ? 'Each captain picks their name on their phone and gets one practice run. When everyone is ready, Go starts the real round on every phone at once.'
+      : 'The captains play Whack-a-Gopher for the pick order. Watch it here. Captains: open Team Draft in the app to play.')
     : waiting.length ? `${r === 0 ? 'Real round' : `Sudden death ${r}`} is on. Waiting on ${names(waiting)}.`
       : tie ? `${tie.map(teamName).join(' and ')} are tied. Sudden death starts on its own in a moment.`
         : 'Every place is settled. The draft opens in this order on its own.';
@@ -468,18 +473,20 @@ $('shootoutCard').addEventListener('click', e => {
 // The captains this phone is linked to (drafts/{id}/shootout/{captain}.uid)
 const myCaptains = d => (d?.teams || []).flatMap(t => t.captainIds).filter(id => uid && shots[id]?.uid === uid);
 
-// A captain who hasn't linked this phone yet (no shootout, or a different phone) picks their name here
+// A captain who came from the app (?p=) but hasn't linked this phone yet (a different phone
+// has them) sees their own name here. Everyone else is only watching, and gets no names to tap.
 function renderCaptainLink(d, inShootout, done, mine) {
   const el = $('captainLink');
-  const offer = !isAdmin && !inShootout && !done;
+  const me = d.teams.flatMap(t => t.captainIds).filter(id => id === ME);
+  const offer = !isAdmin && !inShootout && !done && (mine.length > 0 || me.length > 0);
   show(el, offer);
   if (!offer) return;
   if (mine.length) return setHTML(el, `<p class="muted">You pick for ${esc(mine.map(capName).join(' & '))}'s team from this phone.</p>`);
-  const buttons = d.teams.flatMap(t => t.captainIds).map(id => {
+  const buttons = me.map(id => {
     const taken = !!shots[id]?.uid;
     return `<button type="button" class="secondary mini" data-link="${id}" ${taken ? 'disabled' : ''}>${esc(capName(id))}${taken ? ' (on another phone)' : ''}</button>`;
   }).join('');
-  setHTML(el, `<p class="muted">Captain? Tap your name to pick from this phone. On another phone already? Ask the organizer to unlink it.</p><div class="row">${buttons}</div>`);
+  setHTML(el, `<p class="muted">Tap your name to pick from this phone. On another phone already? Ask the organizer to unlink it.</p><div class="row">${buttons}</div>`);
 }
 
 $('captainLink').addEventListener('click', e => {
