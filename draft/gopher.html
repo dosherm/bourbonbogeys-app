@@ -14,7 +14,7 @@
   --display:'Bungee','Impact',sans-serif; --body:'Fredoka','Trebuchet MS',system-ui,sans-serif;
   color-scheme:dark;
 }
-*{box-sizing:border-box}
+*{box-sizing:border-box;touch-action:manipulation} /* no double-tap zoom anywhere; pinch still works outside the game */
 [hidden]{display:none!important}
 html,body{margin:0;min-height:100%;background:var(--night);color:var(--cream);font-family:var(--body);font-size:16px;-webkit-text-size-adjust:100%}
 body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
@@ -51,7 +51,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 .hud b{display:block;font-family:var(--display);font-weight:400;font-size:28px;line-height:1.1;color:var(--gold);font-variant-numeric:tabular-nums}
 .floor{position:relative;padding:14px 12px 8px;border-radius:14px;border:3px solid #1f6e2c;background:repeating-linear-gradient(90deg,#3aa84c 0 44px,#33973f 44px 88px)}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px 6px}
-.hole{position:relative;aspect-ratio:1/.96;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;cursor:pointer}
+.hole{position:relative;aspect-ratio:1/.96;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;cursor:pointer}
 .hole svg.hs{display:block;width:100%;height:100%;overflow:visible}
 .gg{transform:translateY(70px);transition:transform .08s ease-out}
 .hole.up .gg{transform:translateY(0)}
@@ -92,6 +92,24 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 .foot{display:flex;justify-content:center;gap:10px;margin-top:18px}
 .foot a,.foot button{padding:8px 14px;font:inherit;font-size:13px;font-weight:600;color:var(--cream);background:transparent;border:2px solid var(--plum);border-radius:999px;cursor:pointer;text-decoration:none}
 .err{color:var(--gold);font-size:14px;text-align:center}
+
+/* The game screen (body.locked, gopher.js setLock): from the countdown until the score is in, only
+   the timer, score and lawn, sized to the phone, with nothing that scrolls, zooms or can be tapped */
+html:has(body.locked),body.locked{overflow:hidden;overscroll-behavior:none}
+body.locked,body.locked *{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+body.locked .cab{--h:100vh;position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;justify-content:center;margin:0;border:0;border-radius:0;box-shadow:none;
+  padding:calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))}
+@supports (height:100dvh){body.locked .cab{--h:100dvh}}
+body.locked .hud{width:100%;max-width:560px;margin:0 auto 12px}
+body.locked .floor{width:min(100%,560px,calc((var(--h) - 160px - env(safe-area-inset-top) - env(safe-area-inset-bottom))*1.02));margin:0 auto}
+body.locked #play,body.locked #hint{display:none}
+body.locked .wrap>:not(.cab){visibility:hidden}
+@media (orientation:landscape) and (max-height:500px){
+  body.locked .cab{flex-direction:row;align-items:center;gap:14px}
+  body.locked .me{display:none}
+  body.locked .hud{grid-template-columns:1fr;width:110px;margin:0}
+  body.locked .floor{width:calc((var(--h) - 54px - env(safe-area-inset-bottom))*1.02);margin:0}
+}
 
 @media (prefers-reduced-motion:reduce){.bulbs{animation:none}.gg{transition:none}.fx{animation-duration:.01s}}
 </style>
@@ -157,6 +175,6 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
   </div>
 </main>
 <!-- ?v= is stamped by TournamentApp scripts/syncDraftSite.mjs: Hostinger caches .js files for a week -->
-<script type="module" src="gopher.js?v=c98ec75051"></script>
+<script type="module" src="gopher.js?v=f044a77b15"></script>
 </body>
 </html>
