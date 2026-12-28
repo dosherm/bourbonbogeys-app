@@ -16,13 +16,13 @@ import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/
 import {
   FLIGHTS, FORMATS, teamMembers, perFlight, totalPicks, isComplete, teamOnClock, takenIds,
   pickProblem,
-} from './draftLogic.js?v=f044a77b15';
+} from './draftLogic.js?v=78c4c859a7';
 import {
   COUNTDOWN_MS, newSeed, rounds, currentRound, runScore, teamScore, waitingOn, standings, nextTie, isSettled, boardRows,
   officialShots, checking,
-} from './shootout.js?v=f044a77b15';
-import { now, syncClock } from './clock.js?v=f044a77b15';
-import { playReplay } from './replay.js?v=f044a77b15';
+} from './shootout.js?v=78c4c859a7';
+import { now, syncClock } from './clock.js?v=78c4c859a7';
+import { playReplay } from './replay.js?v=78c4c859a7';
 
 // The Firebase web key is public by design; access is controlled by firestore.rules.
 const app = initializeApp({
@@ -61,7 +61,11 @@ let shotsLoaded = false;    // the phone links have been read at least once
 let autoLinked = false;     // the app's captain (?p=) is linked once, by itself
 let unsubShots = null;
 let shotsFor = null;        // the draft id shots belong to
-let lastPickCount = 0;      // to highlight the newest pick
+let seenPicks = null;       // { id, count } last drawn, to spot a new pick
+let freshId = null;         // the newest pick made while watching, highlighted on its team
+let wasMyTurn = false;
+let sending = false;        // this phone's pick is on its way to the server
+let asking = null;          // the pick being confirmed: { playerId, pickNumber, draftId }
 let busy = false;
 let records = null;         // Gopher Hall of Fame (stats/gopher, kept by the server)
 const ACCEPT_AFTER_MS = 20000; // offer to accept a phone's score if the server hasn't checked it by then
@@ -98,7 +102,8 @@ onAuthStateChanged(auth, async user => {
   }
   isAdmin = !user.isAnonymous && (user.uid === ADMIN_UID || await runsThisTrip(user));
   uid = user.uid;
-  $('adminButton').textContent = isAdmin ? 'Sign out' : 'Run draft';
+  show($('adminButton'), !isAdmin);
+  show($('signOutButton'), isAdmin);
   $('adminWho').textContent = isAdmin ? `Signed in as ${user.email}` : '';
   show($('signIn'), false);
   show($('adminBar'), isAdmin);
@@ -111,13 +116,11 @@ onAuthStateChanged(auth, async user => {
   watchFlights(TRIP_ID);
 });
 
+$('signOutButton').addEventListener('click', () => signOut(auth).catch(fail));
 $('adminButton').addEventListener('click', () => {
-  if (isAdmin) {
-    signOut(auth).catch(fail);
-  } else {
-    show($('signIn'), true);
-    $('email').focus();
-  }
+  show($('signIn'), true);
+  $('signIn').scrollIntoView({ block: 'center' });
+  $('email').focus();
 });
 $('cancelSignIn').addEventListener('click', () => show($('signIn'), false));
 $('signInForm').addEventListener('submit', async e => {
@@ -136,7 +139,8 @@ $('signInForm').addEventListener('submit', async e => {
 // A specific draft (?draft=id or the admin's picker), or else this trip's newest one.
 function watchDraft(draftId) {
   if (unsubscribe) unsubscribe();
-  lastPickCount = 0;
+  seenPicks = null;
+  freshId = null;
   const onError = error => fail(error);
   if (draftId) {
     unsubscribe = onSnapshot(doc(db, 'drafts', draftId), snap => {
@@ -198,6 +202,56 @@ function watchShots(d) {
   }
 }
 
+const shortTeam = t => t.name.replace(/^Team /, '');
+// A plus handicap is stored below zero
+const indexText = p => (typeof p?.handicapIndex === 'number' ? (p.handicapIndex < 0 ? `+${(-p.handicapIndex).toFixed(1)}` : p.handicapIndex.toFixed(1)) : '');
+
+/** Who picks after this one; the order reverses every round, so a team can pick twice in a row. */
+function nextUpHTML(d, mine) {
+  const at = d.picks.length;
+  const now = teamOnClock(d, at);
+  const next = teamOnClock(d, at + 1);
+  const then = teamOnClock(d, at + 2);
+  const parts = [];
+  if (next) parts.push(`<span>Next: <b>${esc(shortTeam(next))}${next === now ? ' again' : ''}</b></span>`);
+  else parts.push('<span><b>Last pick</b></span>');
+  if (then) parts.push(`<span>Then: <b>${esc(shortTeam(then))}${then === next ? ' again' : ''}</b></span>`);
+  const isMine = t => !!t && t.captainIds.some(id => mine.includes(id));
+  if (mine.length && !isMine(now)) {
+    let wait = 1;
+    while (at + wait < totalPicks(d) && !isMine(teamOnClock(d, at + wait))) wait++;
+    if (at + wait < totalPicks(d)) parts.push(`<span><b>${wait === 1 ? 'You\'re next' : `You pick in ${wait}`}</b></span>`);
+  }
+  return parts.join('');
+}
+
+let announceTimer = null;
+function announce(d, pick, low) {
+  const p = d.players[pick.playerId];
+  const team = d.teams.find(t => t.teamId === pick.teamId);
+  if (!p || !team) return;
+  const el = $('announce');
+  el.innerHTML = `<div class="who">Pick ${d.picks.length} · ${esc(team.name)} takes</div>
+    <div class="name">${esc(p.name)}</div><span class="flight flight-${p.flight}">Flight ${p.flight}</span>`;
+  el.classList.toggle('low', low);
+  show(el, true);
+  clearTimeout(announceTimer);
+  announceTimer = setTimeout(() => show(el, false), 4000);
+}
+
+// "Michael Hanger" is "M. Hanger" where the whole name doesn't fit, unless that could be two people
+function fitNames() {
+  if (!draft) return;
+  const short = n => n.replace(/^(\S)\S*\s+/, '$1. ');
+  const all = Object.values(draft.players).map(p => short(p.name));
+  document.querySelectorAll('#teams .name[data-name]').forEach(el => {
+    const name = el.dataset.name;
+    el.textContent = name;
+    if (el.scrollWidth > el.clientWidth && all.filter(n => n === short(name)).length === 1) el.textContent = short(name);
+  });
+}
+window.addEventListener('resize', fitNames);
+
 function render(d) {
   draft = d;
   watchShots(d);
@@ -225,7 +279,30 @@ function render(d) {
   if (inShootout) status.textContent = 'Captains are playing Whack-a-Gopher for the pick order';
   else if (d.status === 'saved') status.textContent = 'Draft complete · teams saved to the round';
   else if (done) status.textContent = 'Draft complete';
-  else status.textContent = `${myTurn ? 'Your pick' : 'On the clock'}: ${onClock.name} · pick ${pickNo} of ${totalPicks(d)}`;
+  else {
+    const count = `pick ${pickNo} of ${totalPicks(d)}`;
+    setHTML(status, sending && myTurn ? '<b>Sending your pick…</b>'
+      : myTurn ? `<b>YOUR PICK</b>${esc(onClock.name)} · ${count}`
+        : `On the clock: ${esc(onClock.name)} · ${count}`);
+  }
+  if (!onClock) delete status.dataset.html;
+  $('clockBar').classList.toggle('live', !!onClock);
+  $('clockBar').classList.toggle('mine', myTurn);
+  show($('nextUp'), !!onClock);
+  if (onClock) setHTML($('nextUp'), nextUpHTML(d, mine));
+  // Whoever is picking gets the players first; everyone else the teams
+  const poolFirst = canPick;
+  if (poolFirst !== ($('poolCard').nextElementSibling === $('teams'))) {
+    if (poolFirst) $('teams').before($('poolCard'));
+    else $('log').closest('.card').before($('poolCard'));
+  }
+  if (myTurn && !wasMyTurn) {
+    window.scrollTo(0, 0);
+    if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.([200, 100, 200]); // Android; iPhones can't
+  }
+  wasMyTurn = myTurn;
+  // The draft moved on (an undo, or the organizer picked) while this phone was asking "sure?"
+  if (asking && (!canPick || asking.draftId !== d.id || asking.pickNumber !== pickNo)) $('pickDialog').close();
   // Opened from the app as a captain (?p=): during the shootout go straight to the
   // game (it links this phone to them); during the picks link this phone to them here
   const meCaptain = ME && d.teams.some(t => t.captainIds.includes(ME)) ? ME : null;
@@ -239,6 +316,7 @@ function render(d) {
   document.body.classList.toggle('playerView', !isAdmin && !done);
   if (inShootout) renderShootout(d);
   renderCaptainLink(d, inShootout, done, mine);
+  if (myTurn) show($('captainLink'), false); // the banner says it
 
   show($('adminActions'), isAdmin);
   // Undo works after the teams are saved too (a slip on the last pick); they are saved again when it's re-picked
@@ -251,26 +329,36 @@ function render(d) {
     : d.saveError ? `The teams were not saved by themselves: ${d.saveError}.`
       : `The server saves these teams as ${d.roundName}'s playing groups by itself. If it hasn't within a few seconds, save them here.`;
 
-  const fresh = d.picks.length > lastPickCount && lastPickCount > 0 ? d.picks[d.picks.length - 1].playerId : null;
-  lastPickCount = d.picks.length;
+  const before = seenPicks?.id === d.id ? seenPicks.count : null;
+  if (before !== null && d.picks.length > before) {
+    const newest = d.picks[d.picks.length - 1];
+    freshId = newest.playerId;
+    announce(d, newest, canPick);
+  } else if (before === null || d.picks.length < before) {
+    freshId = null;
+    show($('announce'), false);
+  }
+  seenPicks = { id: d.id, count: d.picks.length };
   const quota = perFlight(d);
   const captains = new Set(d.teams.flatMap(t => t.captainIds));
 
-  $('teams').innerHTML = d.teams.map(t => {
+  setHTML($('teams'), d.teams.map(t => {
     const members = teamMembers(d, t.teamId);
     const slots = FLIGHTS.flatMap(f => {
       const inFlight = members.filter(id => d.players[id].flight === f);
       return Array.from({ length: quota }, (_, i) => {
         const id = inFlight[i];
         if (!id) return `<div class="slot empty"><span class="flight flight-${f}">${f}</span><span class="name">—</span></div>`;
-        return `<div class="slot${id === fresh ? ' fresh' : ''}"><span class="flight flight-${f}">${f}</span>
-          <span class="name">${esc(d.players[id].name)}</span>${captains.has(id) ? '<span class="tag">CAPT</span>' : ''}</div>`;
+        return `<div class="slot${id === freshId ? ' fresh' : ''}"><span class="flight flight-${f}">${f}</span>
+          <span class="name" data-name="${esc(d.players[id].name)}" title="${esc(d.players[id].name)}">${esc(d.players[id].name)}</span>${captains.has(id) ? '<span class="tag">CAPT</span>' : ''}</div>`;
       });
     });
     const clock = onClock && onClock.teamId === t.teamId;
-    const why = t.reason ? `<p class="muted why">Captain${t.captainIds.length > 1 ? 's' : ''}: ${esc(t.reason)}</p>` : '';
+    // How they earned it; not when it's only their flight, which the letter beside them shows
+    const why = t.reason && !/^Flight [A-D]$/.test(t.reason) ? `<p class="muted why">Captain${t.captainIds.length > 1 ? 's' : ''}: ${esc(t.reason)}</p>` : '';
     return `<div class="team${clock ? ' clock' : ''}"><h3><span>${esc(t.name)}</span>${clock ? '<span class="muted">picking</span>' : ''}</h3>${why}${slots.join('')}</div>`;
-  }).join('');
+  }).join(''));
+  fitNames();
 
   const taken = takenIds(d);
   $('pool').innerHTML = FLIGHTS.map(f => {
@@ -280,17 +368,19 @@ function render(d) {
       .sort((a, b) => a[1].name.localeCompare(b[1].name));
     const chips = left.map(([id, p]) => {
       const problem = onClock ? pickProblem(d, onClock.teamId, id) : 'Draft complete';
-      if (!canPick) return `<div class="chip">${esc(p.name)}${inShootout && captains.has(id) ? ' <span class="tag">CAPT</span>' : ''}</div>`;
+      const hi = indexText(p) ? `<span class="hi">${indexText(p)}</span>` : '';
+      if (!canPick) return `<div class="chip"><span>${esc(p.name)}${inShootout && captains.has(id) ? ' <span class="tag">CAPT</span>' : ''}</span>${hi}</div>`;
       return `<button type="button" class="chip${problem ? '' : ' pickable'}" data-pick="${id}"
-        ${problem || busy ? 'disabled' : ''} aria-label="${esc(problem ? `${p.name}: ${problem}` : p.name)}"
-        title="${esc(problem || `Pick for ${onClock.name}`)}">${esc(p.name)}</button>`;
+        ${problem || busy ? 'disabled' : ''} aria-label="${esc([p.name, indexText(p) && `index ${indexText(p)}`, problem].filter(Boolean).join(', '))}"
+        title="${esc(problem || `Pick for ${onClock.name}`)}"><span>${esc(p.name)}</span>${hi}</button>`;
     });
-    return `<div><h4><span class="flight flight-${f}">${f}</span> Flight ${f}</h4>${chips.join('') || '<p class="muted">All picked</p>'}</div>`;
+    return `<div><h4><span class="flight flight-${f}">${f}</span> Flight ${f}</h4>${chips.join('') || '<p class="muted">None left</p>'}</div>`;
   }).join('');
 
   renderRecap(d, done);
 
-  $('log').innerHTML = d.picks.map(p => {
+  // Newest first; the list counts down
+  $('log').innerHTML = [...d.picks].reverse().map(p => {
     const team = d.teams.find(t => t.teamId === p.teamId);
     const player = d.players[p.playerId];
     return `<li>${esc(team?.name)} — ${esc(player?.name)} (${player?.flight})</li>`;
@@ -521,10 +611,25 @@ async function withBusy(fn) {
 // taken, and the pick number stops a double tap or a stale screen picking twice.
 function pick(playerId) {
   const team = teamOnClock(draft);
-  if (!team || !confirm(`Pick ${draft.players[playerId]?.name} for ${team.name}?`)) return;
-  const pickNumber = draft.picks.length + 1;
-  return withBusy(() => makeDraftPick({ draftId: draft.id, playerId, pickNumber }));
+  const p = draft.players[playerId];
+  if (!team || !p) return;
+  asking = { playerId, pickNumber: draft.picks.length + 1, draftId: draft.id };
+  $('pickFor').textContent = `${team.name} · pick ${asking.pickNumber}`;
+  $('pickName').textContent = p.name;
+  $('pickFacts').innerHTML = `<span class="flight flight-${p.flight}">${p.flight}</span> Flight ${p.flight}${indexText(p) ? ` · Index ${indexText(p)}` : ''}`;
+  $('pickYes').textContent = `Draft ${p.name}`;
+  $('pickDialog').showModal();
 }
+$('pickYes').addEventListener('click', () => {
+  if (!asking || busy) return;
+  const { playerId, pickNumber, draftId } = asking;
+  $('pickDialog').close();
+  sending = true;
+  withBusy(() => makeDraftPick({ draftId, playerId, pickNumber }).finally(() => { sending = false; }));
+});
+$('pickNo').addEventListener('click', () => $('pickDialog').close());
+$('pickDialog').addEventListener('click', e => { if (e.target === $('pickDialog')) $('pickDialog').close(); });
+$('pickDialog').addEventListener('close', () => { asking = null; });
 
 $('undoButton').addEventListener('click', () => {
   const last = draft.picks[draft.picks.length - 1];
