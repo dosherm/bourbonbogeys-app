@@ -10,6 +10,7 @@
       --green-dark: #0f3d14;
       --green-soft: #e8f5e9;
       --gold: #f9a825;
+      --gold-strong: #ffc93c;
       --bg: #f4f6f4;
       --card: #ffffff;
       --text: #1d241e;
@@ -94,6 +95,15 @@
       margin-bottom: 16px;
     }
     .status.clock { background: #fff8e1; border-color: #ffe082; }
+    /* While the picks run, whose turn it is stays on screen */
+    #clockBar.live { position: sticky; top: 0; z-index: 20; background: var(--bg); margin: -16px -16px 16px; padding: 12px 16px 10px; }
+    #clockBar.live .status { margin-bottom: 0; }
+    .status b { display: block; font-size: 24px; line-height: 1.2; letter-spacing: .02em; }
+    #clockBar.mine { background: var(--gold-strong); }
+    #clockBar.mine .status { background: none; border: 0; padding: 0; color: #1b1300; }
+    #nextUp { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 2px 0; font-size: 14px; color: var(--muted); }
+    #nextUp b { color: var(--text); }
+    #clockBar.mine #nextUp, #clockBar.mine #nextUp b { color: #1b1300; }
     .teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin-bottom: 16px; }
     .team { background: var(--card); border: 2px solid var(--line); border-radius: 12px; padding: 12px; }
     .team.clock { border-color: var(--gold); box-shadow: 0 0 0 3px #fff3c4; }
@@ -124,8 +134,30 @@
       padding: 7px 10px; margin-bottom: 6px;
     }
     .chip.pickable { border-color: var(--green); color: var(--green); font-weight: 600; }
+    .chip { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 46px; line-height: 1.2; }
+    .chip .hi { flex: none; font-size: 13px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
     .chip.pickable:hover { background: var(--green-soft); }
     .chip:disabled { opacity: .4; }
+    /* Each pick, big enough to see from across the table. It never blocks a tap */
+    #announce { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 40; pointer-events: none;
+      width: min(560px, calc(100vw - 32px)); padding: 24px 20px; border-radius: 18px; text-align: center;
+      background: var(--green-dark); color: #fff; box-shadow: 0 12px 48px rgba(0,0,0,.45); animation: pop .25s ease-out; }
+    #announce .who { font-size: 16px; opacity: .85; }
+    #announce .name { font-size: 34px; font-weight: 800; line-height: 1.15; margin: 6px 0 10px; }
+    #announce .flight { width: auto; padding: 0 10px; height: 28px; font-size: 15px; }
+    /* On the next captain's phone it stays out of the way of the names */
+    #announce.low { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); transform: translateX(-50%); padding: 12px 14px; animation: none; }
+    #announce.low .name { font-size: 20px; margin: 2px 0 0; }
+    #announce.low .flight { display: none; }
+    @keyframes pop { from { opacity: 0; transform: translate(-50%, -50%) scale(.9); } }
+    @media (prefers-reduced-motion: reduce) { #announce, .fresh { animation: none; } }
+    dialog#pickDialog { border: 0; border-radius: 18px; padding: 22px; width: min(400px, calc(100vw - 32px)); text-align: center; }
+    dialog#pickDialog::backdrop { background: rgba(0,0,0,.55); }
+    #pickDialog h2 { font-size: 28px; line-height: 1.15; margin: 4px 0 10px; }
+    #pickDialog .facts { display: flex; justify-content: center; align-items: center; gap: 8px; margin: 0 0 18px; font-size: 17px; }
+    #pickDialog button { display: block; width: 100%; min-height: 54px; font-size: 18px; font-weight: 700; margin-top: 10px; }
+    .organizer { text-align: center; margin: 24px 0 8px; }
+    .organizer .link { min-height: 44px; color: var(--muted); font-weight: 400; font-size: 14px; }
     .log { margin: 0; padding-left: 22px; }
     .log li { padding: 2px 0; }
     table { border-collapse: collapse; width: 100%; }
@@ -173,11 +205,13 @@
       .slot .flight { width: 19px; height: 19px; font-size: 11px; }
       .tag { font-size: 9px; }
       .status { font-size: 15px; padding: 10px 12px; }
+      #clockBar.live { margin: -12px -12px 12px; padding: 10px 12px 8px; }
+      .chip { font-size: 15px; padding: 7px 8px; }
     }
     /* The paper backup if the signal fails at the venue: flights, captains, teams,
        picks so far, on white, without the buttons */
     @media print {
-      header button, #adminBar, #adminActions, #signIn, #saveBar, #recapCard, #recordsCard,
+      header button, .organizer, #nextUp, #announce, #adminBar, #adminActions, #signIn, #saveBar, #recapCard, #recordsCard,
       #captainLink, #shootoutAdmin, .adminCol, .gopherLink, dialog { display: none !important; }
       body, .card, .team { background: #fff !important; color: #000 !important; box-shadow: none !important; }
       .card, .team { break-inside: avoid; border: 1px solid #999; }
@@ -190,7 +224,7 @@
       <h1 id="title">Team Draft</h1>
       <div class="sub" id="subtitle">Connecting…</div>
     </div>
-    <button id="adminButton" type="button">Run draft</button>
+    <button id="signOutButton" type="button" class="hidden">Sign out</button>
   </header>
 
   <main>
@@ -218,7 +252,10 @@
 
     <!-- The draft board (everyone) -->
     <section id="board" class="hidden">
-      <div id="status" class="status"></div>
+      <div id="clockBar">
+        <div id="status" class="status" role="status"></div>
+        <div id="nextUp" class="hidden"></div>
+      </div>
       <div id="adminActions" class="row hidden" style="margin-bottom:16px">
         <button type="button" class="secondary" id="undoButton">Undo last pick</button>
         <button type="button" class="danger" id="deleteButton">Delete draft</button>
@@ -271,13 +308,13 @@
         <p class="muted" id="recordsMore"></p>
         <button type="button" id="recordsClear" class="secondary mini hidden">Clear records (after testing)</button>
       </div>
-      <div class="card">
+      <div id="poolCard" class="card">
         <h2 id="poolTitle">Available</h2>
         <div id="pool" class="pool"></div>
       </div>
       <div class="card">
         <h2>Picks</h2>
-        <ol id="log" class="log"></ol>
+        <ol id="log" class="log" reversed></ol>
       </div>
     </section>
 
@@ -293,8 +330,20 @@
     </section>
 
     <p class="error" id="pageError"></p>
+    <p class="organizer"><button id="adminButton" type="button" class="link">Organizer sign-in</button></p>
   </main>
   <div id="toast" class="hidden" role="alert"><span id="toastText"></span><button type="button" id="toastClose" aria-label="Close">×</button></div>
+
+  <div id="announce" class="hidden" role="status"></div>
+
+  <!-- "Are you sure?" for a pick -->
+  <dialog id="pickDialog" aria-labelledby="pickName">
+    <div class="muted" id="pickFor"></div>
+    <h2 id="pickName"></h2>
+    <p class="facts" id="pickFacts"></p>
+    <button type="button" id="pickYes"></button>
+    <button type="button" id="pickNo" class="secondary">Go back</button>
+  </dialog>
 
   <!-- Watch a captain's shootout run back -->
   <dialog id="replayDialog" aria-labelledby="replayTitle">
@@ -308,6 +357,6 @@
   </dialog>
 
   <!-- ?v= is stamped by TournamentApp scripts/syncDraftSite.mjs: Hostinger caches .js files for a week -->
-  <script type="module" src="app.js?v=f044a77b15"></script>
+  <script type="module" src="app.js?v=78c4c859a7"></script>
 </body>
 </html>
