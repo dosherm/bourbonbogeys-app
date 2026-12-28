@@ -10,8 +10,8 @@ import {
 import {
   GAME_MS, PRACTICE_SEED, makeSchedule, rounds, currentRound, runScore, teamScore, inRound, waitingOn, boardRows,
   gopherAt, tapCounts, scoreTaps, packTaps, officialShots, checking,
-} from './shootout.js?v=c98ec75051';
-import { now, syncClock } from './clock.js?v=c98ec75051';
+} from './shootout.js?v=f044a77b15';
+import { now, syncClock } from './clock.js?v=f044a77b15';
 
 const app = initializeApp({
   apiKey: 'AIzaSyCkj6gYcGJmZrDELoFV8o7OW3_5YSmY2z0',
@@ -145,6 +145,44 @@ $('snd').addEventListener('click', () => {
   if (!muted) { ensureAudio(); beep(660, 0.08); }
 });
 
+// ---------- The locked game screen ----------
+
+// From the countdown until the score is saved the game fills the screen (gopher.html,
+// body.locked) and touches do nothing but whack, so a drag or a near miss can't move it.
+const LOCK_AFTER_MS = 2000;     // stay locked this long after the end: fingers are still tapping
+const LOCK_SAVING_MS = 6000;    // or this long while the score saves, never longer (no signal)
+let endedAt = -Infinity;
+const locked = () => document.body.classList.contains('locked');
+
+function setLock() {
+  const since = performance.now() - endedAt;
+  const on = !!game || !$('countdown').hidden || since < LOCK_AFTER_MS || (saving && since < LOCK_SAVING_MS);
+  if (on === locked()) return;
+  document.body.classList.toggle('locked', on);
+  fitScreen();
+  if (!on) $('cab').scrollIntoView({ block: 'start' }); // back to the page, with the result in view
+}
+
+// A page that was already zoomed in (a pinch while waiting) can't be zoomed back out from
+// here, so the game is shrunk by the same amount and laid over just the part on screen
+function fitScreen() {
+  const v = window.visualViewport;
+  const zoomed = locked() && v && v.scale > 1.01;
+  Object.assign($('cab').style, zoomed ? {
+    left: `${v.offsetLeft}px`, top: `${v.offsetTop}px`, right: 'auto', bottom: 'auto',
+    width: `${v.width * v.scale}px`, height: `${v.height * v.scale}px`,
+    transform: `scale(${1 / v.scale})`, transformOrigin: '0 0',
+  } : { left: '', top: '', right: '', bottom: '', width: '', height: '', transform: '', transformOrigin: '' });
+  if (zoomed) $('cab').style.setProperty('--h', `${v.height * v.scale}px`); else $('cab').style.removeProperty('--h');
+}
+['resize', 'scroll'].forEach(type => window.visualViewport?.addEventListener(type, fitScreen));
+
+// iPhones can ignore touch-action, so stop the drags, double taps and pinches here too.
+// Whacks are pointerdown, which comes first and isn't affected. Buttons still work.
+const hold = e => { if (locked() && e.cancelable && !e.target.closest?.('button')) e.preventDefault(); };
+['touchstart', 'touchmove', 'touchend', 'gesturestart', 'gesturechange', 'dblclick', 'contextmenu']
+  .forEach(type => document.addEventListener(type, hold, { passive: false }));
+
 // ---------- Playing ----------
 
 // kind: 'practice' or a round number
@@ -160,9 +198,7 @@ function startRun(kind) {
   // taps: every tap as [ms since the start, hole], saved with the score so the server can check it
   game = { kind, captainId, sched: makeSchedule(seed), idx: 0, active: new Map(), hit: new Set(), taps: [], score: 0, t0: performance.now() };
   $('score').textContent = '0';
-  render();
-  // Bring the whole cabinet (timer, score and lawn) into view for the round
-  $('cab').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  render(); // and locks the screen (setLock)
   requestAnimationFrame(frame);
   // Backup clock: animation frames stop when the screen dims or the tab is hidden,
   // and the round must still end on time and save
@@ -217,6 +253,7 @@ const writePending = p => { try { p ? localStorage.setItem(pendingKey(), JSON.st
 function endRun() {
   const g = game;
   game = null;
+  endedAt = performance.now();
   clearInterval(g.backup);
   holes.forEach(h => h.classList.remove('up'));
   sfxEnd();
@@ -314,6 +351,7 @@ function armAutoStart() {
     if (autoKey !== key) return;
     if (left <= 0) { hideCountdown(); startRun(r); return; }
     $('countdown').hidden = false;
+    setLock();
     $('cdTitle').textContent = r === 0 ? 'Real round' : 'Sudden death';
     const n = Math.ceil(left / 1000);
     if ($('cdNum').textContent !== String(n)) { $('cdNum').textContent = String(n); if (n <= 3) sfxTick(); }
@@ -363,6 +401,7 @@ function render() {
   $('cab').hidden = !draft || (!captainId && !done);
 
   if (draft && !done) armAutoStart(); else hideCountdown();
+  setLock();
   renderBoard();
 }
 
