@@ -10,8 +10,8 @@ import {
 import {
   GAME_MS, PRACTICE_SEED, makeSchedule, rounds, currentRound, runScore, teamScore, inRound, waitingOn, boardRows,
   gopherAt, tapCounts, scoreTaps, packTaps, officialShots, checking,
-} from './shootout.js?v=0a5d28cb99';
-import { now, syncClock } from './clock.js?v=0a5d28cb99';
+} from './shootout.js?v=c98ec75051';
+import { now, syncClock } from './clock.js?v=c98ec75051';
 
 const app = initializeApp({
   apiKey: 'AIzaSyCkj6gYcGJmZrDELoFV8o7OW3_5YSmY2z0',
@@ -385,7 +385,7 @@ function renderBoard() {
     const scores = rounds(draft).map((_, i) => teamScore(t, off, i));
     const notes = t.captainIds.map(id => {
       const nm = pair ? `${nameOf(id).split(' ')[0]} ` : '';
-      if (r < 0) return nm + (shots[id]?.uid ? (shots[id].practice != null ? 'practised' : 'ready to practise') : 'not here yet');
+      if (r < 0) return nm + (shots[id]?.uid ? (shots[id].practice != null ? 'practiced' : 'ready to practice') : 'not here yet');
       if (!inRound(draft, teamId, r)) return '';
       const s = runScore(off, id, r);
       if (s == null) return checking(shots, verified, id, r) ? `${nm}checking…` : `${nm}playing…`;

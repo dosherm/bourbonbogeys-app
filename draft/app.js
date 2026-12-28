@@ -16,13 +16,13 @@ import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/
 import {
   FLIGHTS, FORMATS, teamMembers, perFlight, totalPicks, isComplete, teamOnClock, takenIds,
   pickProblem,
-} from './draftLogic.js?v=0a5d28cb99';
+} from './draftLogic.js?v=c98ec75051';
 import {
   COUNTDOWN_MS, newSeed, rounds, currentRound, runScore, teamScore, waitingOn, standings, nextTie, isSettled, boardRows,
   officialShots, checking,
-} from './shootout.js?v=0a5d28cb99';
-import { now, syncClock } from './clock.js?v=0a5d28cb99';
-import { playReplay } from './replay.js?v=0a5d28cb99';
+} from './shootout.js?v=c98ec75051';
+import { now, syncClock } from './clock.js?v=c98ec75051';
+import { playReplay } from './replay.js?v=c98ec75051';
 
 // The Firebase web key is public by design; access is controlled by firestore.rules.
 const app = initializeApp({
